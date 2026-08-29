@@ -1,0 +1,11 @@
+name = "selfie-log"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+GITHUB_OWNER = "amirarsalanaslania"
+GITHUB_REPO = "selfie-log"
+GITHUB_BRANCH = "main"
+
+# GITHUB_TOKEN is NOT set here — set it as a secret:
+#   npx wrangler secret put GITHUB_TOKEN
