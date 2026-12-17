@@ -1,6 +1,6 @@
 name = "selfie-log"
 main = "src/worker.js"
-compatibility_date = "2026-12-18"
+compatibility_date = "2026-12-17"
 upload_source_maps = true
 
 [vars]
