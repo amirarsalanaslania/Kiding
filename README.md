@@ -28,7 +28,7 @@ npx wrangler logout
 npx wrangler login
 npx wrangler whoami
 ```
-*(یا اگر با چند حساب کار می‌کنی: `npx wrangler auth create telegram-bot` و سپس `npx wrangler auth use telegram-bot` در همین پوشه، یا استفاده از `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` در ترمینال.)*
+*(یا اگر با چند حساب کار می‌کنی: `npx wrangler auth create telegram-bot` و سپس `npx wrangler auth activate telegram-bot` در همین پوشه، یا استفاده از `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` در ترمینال.)*
 
 ### ۴. ثبت Secretهای تلگرام و کلید دسترسی
 ```bash
