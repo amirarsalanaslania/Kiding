@@ -26,13 +26,20 @@ function normalizeOrigin(origin) {
   return (origin || "").trim().replace(/\/+$/, "");
 }
 
+function getAllowedOrigins(env) {
+  return (env.ALLOWED_ORIGIN || "")
+    .split(",")
+    .map(normalizeOrigin)
+    .filter(Boolean);
+}
+
 function getCorsHeaders(request, env) {
   const origin = normalizeOrigin(request.headers.get("Origin"));
-  const allowedOrigin = normalizeOrigin(env.ALLOWED_ORIGIN);
+  const allowedOrigins = getAllowedOrigins(env);
 
-  if (origin && allowedOrigin && origin === allowedOrigin) {
+  if (origin && allowedOrigins.includes(origin)) {
     return {
-      "Access-Control-Allow-Origin": allowedOrigin,
+      "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Upload-Key",
       "Access-Control-Max-Age": "86400",
@@ -46,8 +53,8 @@ function getCorsHeaders(request, env) {
 function isOriginAllowed(request, env) {
   const origin = normalizeOrigin(request.headers.get("Origin"));
   if (!origin) return true;
-  const allowedOrigin = normalizeOrigin(env.ALLOWED_ORIGIN);
-  return Boolean(allowedOrigin && origin === allowedOrigin);
+  const allowedOrigins = getAllowedOrigins(env);
+  return allowedOrigins.includes(origin);
 }
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -169,7 +176,7 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
 
-      if (url.pathname === "/" && request.method === "GET") {
+      if ((url.pathname === "/" || url.pathname === "/health") && request.method === "GET") {
         return jsonResponse({ ok: true, service: "selfie-log-telegram-worker" });
       }
 

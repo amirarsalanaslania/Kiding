@@ -8,7 +8,7 @@ const uploadKeyInput = document.getElementById("uploadKeyInput");
 const settingsBtn = document.getElementById("settingsBtn");
 
 // Default Worker URL and UPLOAD_KEY applied on every page load/reset.
-const DEFAULT_WORKER_URL = "https://selfie-log.a77aslani.workers.dev";
+const DEFAULT_WORKER_URL = "https://kiding.startstar.ir";
 const DEFAULT_UPLOAD_KEY = "8189";
 
 const STORAGE_KEYS = {

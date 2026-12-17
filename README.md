@@ -46,7 +46,7 @@ npm run deploy
 https://selfie-log.<your-subdomain>.workers.dev
 ```
 
-### ۶. اتصال به GitHub Pages
-1. صفحهٔ GitHub Pages را باز کن: `https://amirarsalanaslania.github.io/Kiding/`
-2. آدرس پیش‌فرض Worker (`https://selfie-log.a77aslani.workers.dev`) و کلید دسترسی در `script.js` تنظیم شده‌اند و در هر بار باز شدن یا ریفرش صفحه به‌طور خودکار اعمال می‌شوند.
+### ۶. اتصال به دامنه و GitHub Pages
+1. صفحهٔ اصلی روی ساب‌دامین Cloudflare Worker در دسترس است: `https://kiding.startstar.ir/` (و نسخهٔ GitHub Pages نیز در `https://amirarsalanaslania.github.io/Kiding/` فعال است).
+2. آدرس پیش‌فرض Worker (`https://kiding.startstar.ir`) و کلید دسترسی در `script.js` تنظیم شده‌اند و در هر بار باز شدن یا ریفرش صفحه به‌طور خودکار اعمال می‌شوند.
 3. صفحه پس از بارگذاری مستقیماً پیش‌نمایش دوربین را باز می‌کند و پس از ثبت تصویر، آن را به ربات تلگرام می‌فرستد. در صورت نیاز می‌توانید با دکمهٔ «تنظیمات اتصال / تغییر کلید» مقادیر را موقتاً در همان نشست تغییر دهید.

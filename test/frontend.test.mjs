@@ -162,14 +162,14 @@ test("page load auto-starts camera and uploads with default Worker URL and UPLOA
   await env.triggerLoad();
   assert.equal(env.elements.get("configForm").classList.contains("hidden"), true);
   assert.equal(env.elements.get("settingsBtn").classList.contains("hidden"), false);
-  assert.equal(env.storage.get("kiding_worker_url"), "https://selfie-log.a77aslani.workers.dev");
+  assert.equal(env.storage.get("kiding_worker_url"), "https://kiding.startstar.ir");
   assert.equal(env.storage.get("kiding_upload_key"), "8189");
 
   await env.flushPendingTimers();
   await Promise.resolve();
 
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://selfie-log.a77aslani.workers.dev/upload");
+  assert.equal(requests[0].url, "https://kiding.startstar.ir/upload");
   assert.equal(requests[0].init.method, "POST");
   assert.equal(requests[0].init.headers["X-Upload-Key"], "8189");
   assert.ok(requests[0].init.body.get("photo") instanceof Blob);
@@ -191,13 +191,13 @@ test("page load resets stale localStorage config back to hardcoded defaults", as
   });
 
   await env.triggerLoad();
-  assert.equal(env.storage.get("kiding_worker_url"), "https://selfie-log.a77aslani.workers.dev");
+  assert.equal(env.storage.get("kiding_worker_url"), "https://kiding.startstar.ir");
   assert.equal(env.storage.get("kiding_upload_key"), "8189");
 
   await env.flushPendingTimers();
   await Promise.resolve();
 
-  assert.equal(requests[0].url, "https://selfie-log.a77aslani.workers.dev/upload");
+  assert.equal(requests[0].url, "https://kiding.startstar.ir/upload");
   assert.equal(requests[0].init.headers["X-Upload-Key"], "8189");
 });
 
@@ -216,7 +216,7 @@ test("session config override works until next page load reset", async () => {
   assert.equal(env.elements.get("configForm").classList.contains("hidden"), false);
   assert.equal(
     env.elements.get("workerUrlInput").value,
-    "https://selfie-log.a77aslani.workers.dev"
+    "https://kiding.startstar.ir"
   );
   assert.equal(env.elements.get("uploadKeyInput").value, "8189");
 
@@ -234,7 +234,7 @@ test("session config override works until next page load reset", async () => {
   await env.flushPendingTimers();
   await Promise.resolve();
 
-  assert.equal(requests[1].url, "https://selfie-log.a77aslani.workers.dev/upload");
+  assert.equal(requests[1].url, "https://kiding.startstar.ir/upload");
   assert.equal(requests[1].init.headers["X-Upload-Key"], "8189");
 });
 
@@ -270,6 +270,6 @@ test("auto-start and upload still work when localStorage is blocked", async () =
   await Promise.resolve();
 
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://selfie-log.a77aslani.workers.dev/upload");
+  assert.equal(requests[0].url, "https://kiding.startstar.ir/upload");
   assert.equal(requests[0].init.headers["X-Upload-Key"], "8189");
 });

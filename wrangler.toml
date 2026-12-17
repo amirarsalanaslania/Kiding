@@ -2,9 +2,22 @@ name = "selfie-log"
 main = "src/worker.js"
 compatibility_date = "2026-12-17"
 upload_source_maps = true
+workers_dev = true
+preview_urls = true
+keep_vars = true
+
+routes = [
+  { pattern = "kiding.startstar.ir", custom_domain = true }
+]
+
+[build]
+command = "npm run build"
+
+[assets]
+directory = "./dist"
 
 [vars]
-ALLOWED_ORIGIN = "https://amirarsalanaslania.github.io"
+ALLOWED_ORIGIN = "https://kiding.startstar.ir,https://amirarsalanaslania.github.io"
 
 [observability]
 enabled = true

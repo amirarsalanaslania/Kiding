@@ -34,30 +34,44 @@ function makeUploadRequest({
   });
 }
 
-test("GET / returns health status", async () => {
-  const res = await worker.fetch(new Request("https://selfie-log.example.workers.dev/"), makeEnv());
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.ok, true);
+test("GET / and GET /health return health status", async () => {
+  for (const pathname of ["/", "/health"]) {
+    const res = await worker.fetch(
+      new Request(`https://selfie-log.example.workers.dev${pathname}`),
+      makeEnv()
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+  }
 });
 
-test("OPTIONS /upload handles allowed and disallowed origins", async () => {
-  const okRes = await worker.fetch(
-    new Request("https://selfie-log.example.workers.dev/upload", {
-      method: "OPTIONS",
-      headers: { Origin: "https://amirarsalanaslania.github.io" },
-    }),
-    makeEnv()
-  );
-  assert.equal(okRes.status, 204);
-  assert.equal(okRes.headers.get("Access-Control-Allow-Origin"), "https://amirarsalanaslania.github.io");
+test("OPTIONS /upload handles single and comma-separated allowed origins", async () => {
+  const multiOriginEnv = makeEnv({
+    ALLOWED_ORIGIN: "https://kiding.startstar.ir, https://amirarsalanaslania.github.io",
+  });
+
+  for (const allowedOrigin of [
+    "https://kiding.startstar.ir",
+    "https://amirarsalanaslania.github.io",
+  ]) {
+    const okRes = await worker.fetch(
+      new Request("https://kiding.startstar.ir/upload", {
+        method: "OPTIONS",
+        headers: { Origin: allowedOrigin },
+      }),
+      multiOriginEnv
+    );
+    assert.equal(okRes.status, 204);
+    assert.equal(okRes.headers.get("Access-Control-Allow-Origin"), allowedOrigin);
+  }
 
   const badRes = await worker.fetch(
-    new Request("https://selfie-log.example.workers.dev/upload", {
+    new Request("https://kiding.startstar.ir/upload", {
       method: "OPTIONS",
       headers: { Origin: "https://evil.example" },
     }),
-    makeEnv()
+    multiOriginEnv
   );
   assert.equal(badRes.status, 403);
 });
