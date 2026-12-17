@@ -1,149 +1,225 @@
 /**
- * Cloudflare Worker: selfie-log
+ * Cloudflare Worker: selfie-log Telegram relay
  *
- * - GET /        -> serves the HTML page (camera capture, no token inside)
- * - POST /upload -> receives a base64 JPEG, pushes it to GitHub using
- *                   the GITHUB_TOKEN secret (never exposed to the browser)
+ * - GET  /        -> health check
+ * - POST /upload  -> verifies X-Upload-Key and ALLOWED_ORIGIN, validates the
+ *                    uploaded image, and forwards it to Telegram sendPhoto.
  *
- * Required secret (set via `wrangler secret put GITHUB_TOKEN`):
- *   GITHUB_TOKEN   - Fine-grained PAT, Contents: Read and write, scoped
- *                    to the target repo only.
+ * Required secrets (set via `npx wrangler secret put <NAME>`):
+ *   TELEGRAM_BOT_TOKEN - Bot token from @BotFather
+ *   TELEGRAM_CHAT_ID   - Target Telegram chat ID
+ *   UPLOAD_KEY         - Personal access key sent by the client in X-Upload-Key
  *
- * Required vars (set in wrangler.toml [vars]):
- *   GITHUB_OWNER   - e.g. "amirarsalanaslania"
- *   GITHUB_REPO    - e.g. "selfie-log"
- *   GITHUB_BRANCH  - e.g. "main"
+ * Required vars (in wrangler.toml [vars]):
+ *   ALLOWED_ORIGIN     - Allowed frontend origin for CORS (e.g. https://amirarsalanaslania.github.io)
  */
 
-const HTML_PAGE = `<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<title>سلام سلام</title>
-<style>
-  html, body {
-    margin: 0;
-    height: 100%;
-    background: #000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: Tahoma, sans-serif;
-  }
-  #msg {
-    color: #fff;
-    font-size: 2rem;
-    display: none;
-  }
-  video, canvas { display: none; }
-</style>
-</head>
-<body>
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // Telegram sendPhoto 10 MB limit
+const MAX_REQUEST_BYTES = MAX_PHOTO_BYTES + 64 * 1024;
+const ALLOWED_MIME_TYPES = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+]);
 
-<div id="msg">سلام سلام 👋</div>
-<video id="video" autoplay playsinline></video>
-<canvas id="canvas"></canvas>
+function normalizeOrigin(origin) {
+  return (origin || "").trim().replace(/\/+$/, "");
+}
 
-<script>
-async function uploadPhoto(base64Data) {
-  try {
-    const res = await fetch("/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: base64Data })
-    });
-    if (!res.ok) {
-      console.error("خطا در آپلود:", await res.text());
+function getCorsHeaders(request, env) {
+  const origin = normalizeOrigin(request.headers.get("Origin"));
+  const allowedOrigin = normalizeOrigin(env.ALLOWED_ORIGIN);
+
+  if (origin && allowedOrigin && origin === allowedOrigin) {
+    return {
+      "Access-Control-Allow-Origin": allowedOrigin,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Upload-Key",
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin",
+    };
+  }
+
+  return { "Vary": "Origin" };
+}
+
+function isOriginAllowed(request, env) {
+  const origin = normalizeOrigin(request.headers.get("Origin"));
+  if (!origin) return true;
+  const allowedOrigin = normalizeOrigin(env.ALLOWED_ORIGIN);
+  return Boolean(allowedOrigin && origin === allowedOrigin);
+}
+
+function jsonResponse(payload, status = 200, extraHeaders = {}) {
+  return Response.json(payload, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
+function timingSafeEqualBytes(a, b) {
+  if (typeof crypto.subtle?.timingSafeEqual === "function") {
+    return crypto.subtle.timingSafeEqual(a, b);
+  }
+  const viewA = new Uint8Array(a);
+  const viewB = new Uint8Array(b);
+  if (viewA.byteLength !== viewB.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < viewA.byteLength; i++) {
+    diff |= viewA[i] ^ viewB[i];
+  }
+  return diff === 0;
+}
+
+async function verifyUploadKey(provided, expected) {
+  if (!provided || !expected) return false;
+  const encoder = new TextEncoder();
+  const [providedHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  return timingSafeEqualBytes(providedHash, expectedHash);
+}
+
+async function parsePhotoUpload(request) {
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().includes("multipart/form-data")) {
+    return { error: "Expected multipart/form-data", status: 415 };
+  }
+
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+      return { error: "Payload too large", status: 413 };
     }
-  } catch (err) {
-    console.error("خطا در ارتباط با سرور:", err);
   }
-}
 
-async function takePhotoAndUpload() {
+  let formData;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    const video = document.getElementById("video");
-    video.srcObject = stream;
-    await video.play();
-
-    await new Promise(r => setTimeout(r, 500));
-
-    const canvas = document.getElementById("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-
-    stream.getTracks().forEach(t => t.stop());
-
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-    const base64 = dataUrl.split(",")[1];
-
-    await uploadPhoto(base64);
-  } catch (err) {
-    console.error("خطا در دسترسی به دوربین:", err);
-  } finally {
-    document.getElementById("msg").style.display = "block";
+    formData = await request.formData();
+  } catch {
+    return { error: "Invalid multipart body", status: 400 };
   }
+
+  const photo = formData.get("photo");
+  if (!photo || typeof photo === "string") {
+    return { error: "Missing photo file field", status: 400 };
+  }
+
+  if (photo.size <= 0) {
+    return { error: "Empty photo file", status: 400 };
+  }
+
+  if (photo.size > MAX_PHOTO_BYTES) {
+    return { error: "Photo exceeds 10 MB limit", status: 413 };
+  }
+
+  const ext = ALLOWED_MIME_TYPES.get(photo.type);
+  if (!ext) {
+    return { error: "Unsupported image type", status: 415 };
+  }
+
+  return { photo, ext };
 }
 
-window.addEventListener("load", takePhotoAndUpload);
-</script>
+async function sendPhotoToTelegram(photo, ext, env) {
+  const timestamp = new Date().toISOString();
+  const tgForm = new FormData();
+  tgForm.append("chat_id", env.TELEGRAM_CHAT_ID);
+  tgForm.append("photo", photo, `capture-${timestamp.replace(/[:.]/g, "-")}.${ext}`);
+  tgForm.append("caption", `Capture at ${timestamp}`);
 
-</body>
-</html>`;
+  const tgRes = await fetch(
+    `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`,
+    {
+      method: "POST",
+      body: tgForm,
+    }
+  );
+
+  const tgBody = await tgRes.json().catch(() => null);
+  if (!tgRes.ok || !tgBody?.ok) {
+    console.error(
+      JSON.stringify({
+        message: "telegram sendPhoto failed",
+        status: tgRes.status,
+        errorCode: tgBody?.error_code ?? null,
+      })
+    );
+    return false;
+  }
+
+  return true;
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const corsHeaders = getCorsHeaders(request, env);
 
-    if (url.pathname === "/" && request.method === "GET") {
-      return new Response(HTML_PAGE, {
-        headers: { "content-type": "text/html; charset=UTF-8" }
-      });
+    try {
+      if (url.pathname === "/upload" && request.method === "OPTIONS") {
+        if (!isOriginAllowed(request, env)) {
+          return jsonResponse({ ok: false, error: "Origin not allowed" }, 403, corsHeaders);
+        }
+        return new Response(null, { status: 204, headers: corsHeaders });
+      }
+
+      if (url.pathname === "/" && request.method === "GET") {
+        return jsonResponse({ ok: true, service: "selfie-log-telegram-worker" });
+      }
+
+      if (url.pathname === "/upload" && request.method === "POST") {
+        if (!isOriginAllowed(request, env)) {
+          return jsonResponse({ ok: false, error: "Origin not allowed" }, 403, corsHeaders);
+        }
+
+        if (!env.UPLOAD_KEY || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+          console.error(JSON.stringify({ message: "missing worker secrets" }));
+          return jsonResponse({ ok: false, error: "Worker is not configured" }, 500, corsHeaders);
+        }
+
+        const providedKey = request.headers.get("X-Upload-Key") || "";
+        const authorized = await verifyUploadKey(providedKey, env.UPLOAD_KEY);
+        if (!authorized) {
+          console.warn(JSON.stringify({ message: "unauthorized upload attempt" }));
+          return jsonResponse({ ok: false, error: "Unauthorized" }, 401, corsHeaders);
+        }
+
+        const parsed = await parsePhotoUpload(request);
+        if (parsed.error) {
+          return jsonResponse({ ok: false, error: parsed.error }, parsed.status, corsHeaders);
+        }
+
+        const sent = await sendPhotoToTelegram(parsed.photo, parsed.ext, env);
+        if (!sent) {
+          return jsonResponse({ ok: false, error: "Telegram upload failed" }, 502, corsHeaders);
+        }
+
+        console.log(
+          JSON.stringify({
+            message: "telegram photo sent",
+            size: parsed.photo.size,
+            type: parsed.photo.type,
+          })
+        );
+        return jsonResponse({ ok: true }, 200, corsHeaders);
+      }
+
+      return jsonResponse({ ok: false, error: "Not found" }, 404, corsHeaders);
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          message: "unhandled worker error",
+          error: error instanceof Error ? error.message : String(error),
+          path: url.pathname,
+        })
+      );
+      return jsonResponse({ ok: false, error: "Internal server error" }, 500, corsHeaders);
     }
-
-    if (url.pathname === "/upload" && request.method === "POST") {
-      return handleUpload(request, env);
-    }
-
-    return new Response("Not found", { status: 404 });
-  }
+  },
 };
-
-async function handleUpload(request, env) {
-  try {
-    const { image } = await request.json();
-    if (!image || typeof image !== "string") {
-      return new Response("missing image", { status: 400 });
-    }
-
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `photos/${timestamp}.jpg`;
-
-    const ghUrl = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${filename}`;
-
-    const ghRes = await fetch(ghUrl, {
-      method: "PUT",
-      headers: {
-        "Authorization": `Bearer ${env.GITHUB_TOKEN}`,
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "selfie-log-worker"
-      },
-      body: JSON.stringify({
-        message: `photo ${timestamp}`,
-        content: image,
-        branch: env.GITHUB_BRANCH
-      })
-    });
-
-    if (!ghRes.ok) {
-      const errText = await ghRes.text();
-      return new Response(`github error: ${errText}`, { status: 502 });
-    }
-
-    return new Response("ok");
-  } catch (err) {
-    return new Response(`server error: ${err.message}`, { status: 500 });
-  }
-}
