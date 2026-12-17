@@ -3,19 +3,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>سلام سلام 👋</title>
+  <title>ثبت تصویر تلگرام</title>
   <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
   <main>
-    <div id="message"></div>
+    <p id="disclosure">پیش‌نمایش دوربین — تصویر ثبت‌شده به ربات تلگرام شما ارسال می‌شود</p>
 
-    <video id="camera" autoplay playsinline muted></video>
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <video id="camera" class="hidden" autoplay playsinline muted></video>
     <canvas id="canvas"></canvas>
 
-    <button id="startBtn">اجازه دوربین 📸</button>
+    <form id="configForm" class="card hidden">
+      <label for="workerUrlInput">آدرس Cloudflare Worker</label>
+      <input
+        id="workerUrlInput"
+        type="url"
+        required
+        dir="ltr"
+        placeholder="https://selfie-log.your-subdomain.workers.dev"
+      >
+
+      <label for="uploadKeyInput">کلید دسترسی (UPLOAD_KEY)</label>
+      <input
+        id="uploadKeyInput"
+        type="password"
+        required
+        dir="ltr"
+        autocomplete="off"
+        placeholder="کلید شخصی شما"
+      >
+
+      <button type="submit" class="primary">ذخیره و شروع دوربین</button>
+    </form>
+
+    <button id="startBtn" type="button">تلاش مجدد دوربین 📸</button>
+    <button id="settingsBtn" type="button" class="secondary hidden">تنظیمات اتصال / تغییر کلید</button>
   </main>
 
   <script src="script.js"></script>
