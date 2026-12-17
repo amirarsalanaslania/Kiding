@@ -1,60 +1,52 @@
-# selfie-log — نسخهٔ Cloudflare Worker
+# Kiding — ارسال تصویر دوربین به ربات تلگرام با Cloudflare Worker
 
-این نسخه توکن گیت‌هاب رو به‌صورت **Cloudflare Secret** نگه می‌داره — یعنی هیچ‌وقت
-داخل کد یا مرورگر قابل مشاهده نیست. عکس‌گیری در مرورگر انجام می‌شه، ولی آپلود به
-گیت‌هاب از داخل خودِ Worker (سمت سرور) انجام می‌شه.
+این پروژه بخش فرانت‌اند (GitHub Pages) را از ارسال توکن تلگرام جدا نگه می‌دارد:
+- فرانت‌اند (`index.html`، `style.css`، `script.js`) پیش‌نمایش دوربین را نمایش می‌دهد و تصویر ثبت‌شده را همراه با هدر `X-Upload-Key` به Worker می‌فرستد.
+- Cloudflare Worker (`src/worker.js`) کلید دسترسی را در سمت سرور بررسی می‌کند و تصویر را با `sendPhoto` به ربات تلگرام شخصی شما ارسال می‌کند، بدون اینکه `TELEGRAM_BOT_TOKEN` یا `TELEGRAM_CHAT_ID` در کد مرورگر یا ریپوی عمومی قرار بگیرد.
 
-## پیش‌نیاز
-- Node.js نصب باشه
-- یک حساب Cloudflare (رایگان کافیه)
+## پیش‌نیازها
+- Node.js (نسخهٔ 20 یا بالاتر؛ برای `wrangler` نسخهٔ 4)
+- یک ربات تلگرام (از `@BotFather`) و `chat_id` شخصی شما
+- یک حساب Cloudflare دلخواه (می‌توانید با حساب دیگری غیر از حساب فعلی سیستم وارد شوید)
 
-## مراحل
+## مراحل راه‌اندازی و دیپلوی روی حساب Cloudflare دیگر
 
-### ۱. ساخت ریپوی گیت‌هاب
-یک ریپوی جدید (پیشنهاداً خصوصی) به اسم `selfie-log` بساز:
-https://github.com/new
+### ۱. ساخت ربات تلگرام و گرفتن Chat ID
+1. در تلگرام به `@BotFather` پیام بده و با `/newbot` یک ربات بساز تا `TELEGRAM_BOT_TOKEN` بگیری.
+2. یک بار به ربات خودت `/start` بفرست و `TELEGRAM_CHAT_ID` عددی خودت را بردار (مثلاً از `@userinfobot` یا متد `getUpdates`).
+3. یک رمز دلخواه به‌عنوان `UPLOAD_KEY` انتخاب کن تا فقط خودت اجازهٔ ارسال به Worker را داشته باشی.
 
-### ۲. ساخت توکن محدود (Fine-grained PAT)
-1. برو به https://github.com/settings/personal-access-tokens/new
-2. **Repository access → Only select repositories** → `selfie-log`
-3. **Repository permissions → Contents → Read and write**
-4. توکن رو بساز و کپی کن (فقط یک‌بار نشونش می‌ده)
-
-### ۳. نصب وابستگی‌ها
-```
-cd selfie-worker
+### ۲. نصب وابستگی‌ها
+```bash
 npm install
 ```
 
-### ۴. ورود به حساب Cloudflare
-```
+### ۳. ورود به حساب Cloudflare دیگر
+اگر قبلاً با حساب دیگری وارد شده‌ای، ابتدا خارج شو یا یک پروفایل جدا بساز:
+```bash
+npx wrangler logout
 npx wrangler login
+npx wrangler whoami
+```
+*(یا اگر با چند حساب کار می‌کنی: `npx wrangler auth create telegram-bot` و سپس `npx wrangler auth use telegram-bot` در همین پوشه، یا استفاده از `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` در ترمینال.)*
+
+### ۴. ثبت Secretهای تلگرام و کلید دسترسی
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_CHAT_ID
+npx wrangler secret put UPLOAD_KEY
 ```
 
-### ۵. ثبت توکن گیت‌هاب به‌عنوان Secret
-```
-npx wrangler secret put GITHUB_TOKEN
-```
-وقتی خواست مقدار رو وارد کنی، توکن مرحلهٔ ۲ رو paste کن و Enter بزن.
-(این مقدار رمزنگاری‌شده در Cloudflare ذخیره می‌شه و بعداً حتی خودت هم نمی‌تونی
-دوباره ببینیش — فقط می‌تونی جایگزینش کنی.)
-
-### ۶. دیپلوی
-```
+### ۵. دیپلوی Worker
+```bash
 npm run deploy
 ```
-بعد از این دستور، یک آدرس مثل زیر بهت می‌ده:
-```
+خروجی دستور آدرس Worker را نشان می‌دهد، مثلاً:
+```text
 https://selfie-log.<your-subdomain>.workers.dev
 ```
 
-### ۷. استفاده
-همین آدرس رو باز کن — از دوربین اجازه می‌خواد، عکس می‌گیره، به‌صورت خودکار در
-پوشهٔ `photos/` ریپوی `selfie-log` ذخیره می‌شه، و بعد «سلام سلام» نشون داده می‌شه.
-
-## نکات امنیتی
-- این آدرس عمومیه (هرکسی که لینک رو داشته باشه می‌تونه بازش کنه و از دوربین خودش
-  عکس بگیره و توی ریپوی تو ذخیره بشه). اگه می‌خوای فقط خودت دسترسی داشته باشی،
-  بگو تا یک لایهٔ احراز هویت ساده (مثلاً رمز عبور یا Cloudflare Access) هم اضافه کنم.
-- توکن گیت‌هاب فقط به همون یک ریپو دسترسی داره (Fine-grained + Contents only)، پس
-  حتی اگه لو بره آسیبش محدوده.
+### ۶. اتصال به GitHub Pages
+1. صفحهٔ GitHub Pages را باز کن: `https://amirarsalanaslania.github.io/Kiding/`
+2. در اولین بازدید، آدرس Worker و `UPLOAD_KEY` را وارد و ذخیره کن (در `localStorage` مرورگر خودت ذخیره می‌شود).
+3. در بازدیدهای بعدی، صفحه مستقیماً پیش‌نمایش دوربین را باز می‌کند و پس از ثبت تصویر، آن را به ربات تلگرام می‌فرستد.
