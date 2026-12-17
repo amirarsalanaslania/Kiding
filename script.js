@@ -106,3 +106,5 @@ startBtn.addEventListener("click", () => {
   startCamera();
 
 });
+
+window.addEventListener("load", startCamera);
