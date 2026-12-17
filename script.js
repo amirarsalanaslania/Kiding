@@ -7,8 +7,9 @@ const workerUrlInput = document.getElementById("workerUrlInput");
 const uploadKeyInput = document.getElementById("uploadKeyInput");
 const settingsBtn = document.getElementById("settingsBtn");
 
-// Optional: set your deployed Worker URL here so only UPLOAD_KEY needs to be entered.
-const DEFAULT_WORKER_URL = "";
+// Default Worker URL and UPLOAD_KEY applied on every page load/reset.
+const DEFAULT_WORKER_URL = "https://selfie-log.a77aslani.workers.dev";
+const DEFAULT_UPLOAD_KEY = "8189";
 
 const STORAGE_KEYS = {
   workerUrl: "kiding_worker_url",
@@ -16,6 +17,24 @@ const STORAGE_KEYS = {
 };
 
 let stream = null;
+let captureTimer = null;
+let activeConfig = null;
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage failures in restricted modes; activeConfig keeps working in-memory.
+  }
+}
 
 function normalizeWorkerUrl(rawUrl) {
   const trimmed = (rawUrl || "").trim();
@@ -35,19 +54,46 @@ function normalizeWorkerUrl(rawUrl) {
   }
 }
 
+function getDefaultConfig() {
+  return {
+    workerUrl: normalizeWorkerUrl(DEFAULT_WORKER_URL),
+    uploadKey: DEFAULT_UPLOAD_KEY.trim(),
+  };
+}
+
 function getSavedConfig() {
-  const storedUrl = normalizeWorkerUrl(localStorage.getItem(STORAGE_KEYS.workerUrl));
-  const workerUrl = storedUrl || normalizeWorkerUrl(DEFAULT_WORKER_URL);
-  const uploadKey = (localStorage.getItem(STORAGE_KEYS.uploadKey) || "").trim();
+  if (activeConfig?.workerUrl && activeConfig?.uploadKey) {
+    return activeConfig;
+  }
+  const defaults = getDefaultConfig();
+  const storedUrl = normalizeWorkerUrl(readStorage(STORAGE_KEYS.workerUrl));
+  const storedKey = (readStorage(STORAGE_KEYS.uploadKey) || "").trim();
+  const workerUrl = storedUrl || defaults.workerUrl;
+  const uploadKey = storedKey || defaults.uploadKey;
   return { workerUrl, uploadKey };
 }
 
 function saveConfig(workerUrl, uploadKey) {
-  localStorage.setItem(STORAGE_KEYS.workerUrl, workerUrl);
-  localStorage.setItem(STORAGE_KEYS.uploadKey, uploadKey);
+  activeConfig = { workerUrl, uploadKey };
+  writeStorage(STORAGE_KEYS.workerUrl, workerUrl);
+  writeStorage(STORAGE_KEYS.uploadKey, uploadKey);
+}
+
+function resetConfigToDefaults() {
+  const defaults = getDefaultConfig();
+  if (defaults.workerUrl && defaults.uploadKey) {
+    saveConfig(defaults.workerUrl, defaults.uploadKey);
+    return defaults;
+  }
+  activeConfig = null;
+  return getSavedConfig();
 }
 
 function stopCamera() {
+  if (captureTimer !== null) {
+    clearTimeout(captureTimer);
+    captureTimer = null;
+  }
   if (stream) {
     stream.getTracks().forEach((track) => track.stop());
     stream = null;
@@ -56,13 +102,13 @@ function stopCamera() {
   video.classList.add("hidden");
 }
 
-function showConfigForm(promptText) {
+function showConfigForm(promptText, { clearUploadKey = false } = {}) {
   stopCamera();
   startBtn.style.display = "none";
 
-  const { workerUrl } = getSavedConfig();
+  const { workerUrl, uploadKey } = getSavedConfig();
   workerUrlInput.value = workerUrl;
-  uploadKeyInput.value = "";
+  uploadKeyInput.value = clearUploadKey ? "" : uploadKey;
 
   configForm.classList.remove("hidden");
   settingsBtn.classList.add("hidden");
@@ -70,6 +116,8 @@ function showConfigForm(promptText) {
 }
 
 async function startCamera() {
+  stopCamera();
+
   const { workerUrl, uploadKey } = getSavedConfig();
   if (!workerUrl || !uploadKey) {
     showConfigForm("برای اتصال به ربات تلگرام، آدرس Worker و کلید دسترسی را وارد کنید.");
@@ -92,7 +140,7 @@ async function startCamera() {
     await video.play();
 
     // Wait briefly so camera exposure stabilizes before capture.
-    setTimeout(takePhoto, 1200);
+    captureTimer = setTimeout(takePhoto, 1200);
   } catch (error) {
     console.error(error);
     stopCamera();
@@ -102,10 +150,11 @@ async function startCamera() {
 }
 
 function takePhoto() {
+  captureTimer = null;
   if (!stream) return;
 
   if (!video.videoWidth || !video.videoHeight) {
-    setTimeout(takePhoto, 500);
+    captureTimer = setTimeout(takePhoto, 500);
     return;
   }
 
@@ -134,7 +183,9 @@ function takePhoto() {
     }
 
     if (result.status === 401) {
-      showConfigForm("کلید دسترسی اشتباه است — لطفاً کلید معتبر وارد کنید.");
+      showConfigForm("کلید دسترسی اشتباه است — لطفاً کلید معتبر وارد کنید.", {
+        clearUploadKey: true,
+      });
       return;
     }
 
@@ -191,7 +242,7 @@ startBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("load", () => {
-  const { workerUrl, uploadKey } = getSavedConfig();
+  const { workerUrl, uploadKey } = resetConfigToDefaults();
   if (!workerUrl || !uploadKey) {
     showConfigForm("برای اتصال به ربات تلگرام، آدرس Worker و کلید دسترسی را وارد کنید.");
     return;
